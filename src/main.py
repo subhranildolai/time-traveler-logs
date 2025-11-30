@@ -6,8 +6,7 @@ import requests
 import numpy as np
 import google.generativeai as genai
 import edge_tts
-from moviepy import *
-from moviepy.video.fx import Resize, SlideIn, Colorx
+from moviepy.editor import * # Standard MoviePy 1.0.3 import
 from moviepy.audio.AudioClip import AudioClip
 
 # --- CONFIGURATION ---
@@ -19,7 +18,7 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 def get_log_content():
     print(">>> Contacting Year 3042 via Gemini...")
     genai.configure(api_key=GEMINI_KEY)
-    model = genai.GenerativeModel('gemini-2.0-flash-exp') # Using Flash for speed/free tier
+    model = genai.GenerativeModel('gemini-2.0-flash-exp')
     
     prompt = """
     You are a survivor in the year 3042. The world is analog, corrupted, and glitchy.
@@ -53,52 +52,45 @@ def get_image(image_prompt, filename="visual.jpg"):
 # --- 3. AUDIO (Edge-TTS + Static Gen) ---
 async def generate_audio(text, filename="voice.mp3"):
     print(">>> Synthesizing Pilot Voice...")
-    # 'en-GB-RyanNeural' has a good monotone, almost military pilot feel
     communicate = edge_tts.Communicate(text, "en-GB-RyanNeural", pitch="+0Hz", rate="-10%")
     path = os.path.join(OUTPUT_DIR, filename)
     await communicate.save(path)
     return path
 
 def make_static_noise(duration):
-    # Generates white noise programmatically to avoid external assets
+    # Generates white noise programmatically
     def make_frame(t):
         return np.random.uniform(-0.1, 0.1) # Low volume static
+    # In MoviePy 1.0.3, AudioClip logic is slightly different but this usually works
     return AudioClip(make_frame, duration=duration, fps=44100)
 
-# --- 4. EDITING ENGINE (MoviePy v2.0) ---
+# --- 4. EDITING ENGINE (MoviePy 1.0.3 Stable) ---
 def create_video(image_path, audio_path, log_id):
     print(">>> Compiling Neural Link...")
     
     # Load Audio
     voice_clip = AudioFileClip(audio_path)
-    duration = voice_clip.duration + 1.5 # Add padding
+    duration = voice_clip.duration + 1.5 
     
     # Generate Static Audio Overlay
     static_clip = make_static_noise(duration)
     final_audio = CompositeAudioClip([voice_clip, static_clip])
 
-    # Load Image & Apply "Ken Burns" Zoom (The Algorithmic Motion)
-    # In MoviePy v2.0, we use with_effects or method chaining
+    # Load Image & Setup
+    # ERROR FIX: Using set_duration (v1.0.3) instead of with_duration (v2.0)
     image_clip = (
         ImageClip(image_path)
-        .with_duration(duration)
-        .with_position("center")
+        .set_duration(duration)
+        .set_position("center")
     )
 
-    # Effect: Slow Zoom In (Simulates camera movement)
-    # We crop a slightly smaller window and resize it up over time? 
-    # Simpler approach for v2.0 stability: Just a slight scale up
-    # However, standard Resize is static. Let's do a "Glitch Shake" instead.
-    
-    # We will create a Composite Video with the image slightly larger than screen
-    # and jiggle the position randomly to simulate "tracking error"
-    
     w, h = 1080, 1920
     bg = ColorClip(size=(w, h), color=(0,0,0), duration=duration)
     
     # Resize image to be slightly larger than background for shake room
     img_w = int(w * 1.1)
-    img = image_clip.resized(width=img_w)
+    # ERROR FIX: Using resize() instead of resized()
+    img = image_clip.resize(width=img_w)
     
     # Random Shake Function
     def shake(t):
@@ -106,7 +98,8 @@ def create_video(image_path, audio_path, log_id):
         y = (h - img.h) // 2 + random.randint(-10, 10)
         return (x, y)
 
-    img = img.with_position(shake)
+    # ERROR FIX: Using set_position instead of with_position
+    img = img.set_position(shake)
 
     # Composite
     final = CompositeVideoClip([bg, img])
@@ -130,6 +123,9 @@ async def main():
         
     except Exception as e:
         print(f"CRITICAL FAILURE: {e}")
+        # Print full traceback for easier debugging
+        import traceback
+        traceback.print_exc()
         exit(1)
 
 if __name__ == "__main__":
