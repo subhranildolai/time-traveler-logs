@@ -1,0 +1,10 @@
+google-generativeai
+edge-tts
+moviepy
+requests
+numpy
+pillow
+scipy
+decorator
+tqdm
+imageio
