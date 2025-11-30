@@ -1,0 +1,49 @@
+name: Time Traveler Log
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # Runs daily at Midnight UTC
+  workflow_dispatch: # Allows manual trigger button
+
+jobs:
+  transmit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Needed to push the video
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install System Dependencies (FFmpeg)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Install Python Libraries
+        run: |
+          pip install -r requirements.txt
+
+      - name: Run Generator
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python src/main.py
+
+      - name: Upload Artifact (For Download)
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-transmission
+          path: assets/*.mp4
+
+      - name: Commit and Push (Optional - stores video in repo)
+        run: |
+          git config --global user.name "TimeTravelerBot"
+          git config --global user.email "bot@timetraveler.com"
+          git add assets/*.mp4
+          git commit -m "New transmission received" || echo "No changes to commit"
+          git push
